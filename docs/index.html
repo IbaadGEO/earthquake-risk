@@ -23,7 +23,7 @@ button[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color
 .play button { width:74px; flex:none; }
 input[type=range] { width:100%; accent-color:var(--heat); }
 #date { width:60px; flex:none; text-align:right; color:var(--soft); font-variant-numeric:tabular-nums; }
-#stat { margin:18px 0; padding:16px 0; border-block:1px solid var(--line); min-height:112px; }
+#stat { margin:22px 0; min-height:80px; }
 #stat strong { display:block; font-size:32px; line-height:1.15; }
 #stat span { color:var(--soft); }
 .ramp { height:12px; border-radius:3px; margin-bottom:4px; }
@@ -34,9 +34,25 @@ input[type=range] { width:100%; accent-color:var(--heat); }
 .key i { width:12px; height:12px; border-radius:50%; justify-self:center; }
 .key i.box { border-radius:2px; border:2px solid var(--ink); }
 table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
-th, td { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); } th:first-child, td:first-child { text-align:left; }
+th, td { text-align:right; padding:5px 0; } th:first-child, td:first-child { text-align:left; }
 th { color:var(--soft); font-weight:500; }
 summary { cursor:pointer; padding:6px 0; }
+h2 { font-size:17px; line-height:1.3; margin:26px 0 6px; }
+#scores { display:block; width:100%; overflow:visible; touch-action:pan-y; }
+#scores text { fill:var(--soft); font-size:12px; font-variant-numeric:tabular-nums; }
+#scores .stem { stroke:#3d4c5e; stroke-width:2; }
+#scores .avg { fill:var(--panel); stroke:var(--ink); stroke-width:2; }
+#scores .mod { fill:var(--heat); }
+#scores .row { transition:opacity .2s; }
+#scores.on .row:not(.cur) { opacity:.35; }
+@media (prefers-reduced-motion:no-preference) {
+  #scores .row circle { transition:transform .7s cubic-bezier(.2,.8,.2,1), opacity .4s; transition-delay:calc(var(--i)*60ms); }
+  #scores .stem { transition:opacity .4s; transition-delay:calc(var(--i)*60ms + .4s); }
+  #scores.wait .row circle { transform:translateX(var(--from)); opacity:0; } #scores.wait .stem { opacity:0; }
+}
+#read { min-height:3em; margin:4px 0 8px; font-size:14px; }
+.key.two { grid-template-columns:18px auto 34px 1fr; margin:0 0 4px; }
+.key.two .o { justify-self:end; } .key .o { width:11px; height:11px; border:2px solid var(--ink); }
 #tip { position:absolute; pointer-events:none; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font-size:13px; max-width:240px; display:none; z-index:2; }
 .small { font-size:13px; }
 @media (max-width:800px) {
@@ -59,8 +75,13 @@ summary { cursor:pointer; padding:6px 0; }
     <i style="background:#fff"></i><span>Earthquake inside the riskiest 5%</span>
     <i style="background:var(--miss)"></i><span>Earthquake outside it</span>
   </div>
+  <h2>Does the model beat a simple average?</h2>
   <p id="finding"></p>
-  <details><summary>Scores by year</summary><table><thead><tr><th>Year</th><th>Cells hit</th><th>In riskiest 5%</th><th>Share</th></tr></thead><tbody id="rows"></tbody></table></details>
+  <div class="key two"><i style="background:var(--heat)"></i><span>Model</span><i class="o"></i><span>Past average</span></div>
+  <p class="small" style="margin:0 0 6px">Share of hit cells that were in the riskiest 5%</p>
+  <svg id="scores" tabindex="0" role="img"></svg>
+  <p id="read"></p>
+  <details><summary>Scores as a table</summary><table><thead><tr><th>Year</th><th>Cells hit</th><th>Model</th><th>Past average</th></tr></thead><tbody id="rows"></tbody></table></details>
   <p class="small" style="margin-top:16px">Earthquakes: USGS catalogue, to <span id="updated"></span>. Land: Natural Earth. Cells are 2° × 2°.</p>
 </aside>
 <main id="stage" aria-label="Globe showing forecast risk and earthquakes"><div id="globe"></div><div id="tip"></div></main>
@@ -82,16 +103,43 @@ $('ticks').innerHTML = [0, .05, .25, .5, 1].map(p => `<span style="left:${Math.s
 Promise.all(['data.json', 'land.json'].map(u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); })))
   .then(start).catch(e => { $('lead').textContent = `Could not load the data (${e.message}). Open this page through a local web server.`; });
 
+// One row a year: the model and the past average on the same scale, joined so the gap is what you see.
+function scoreChart(rows) {
+  const svg = $('scores'), W = 312, L = 48, R = 296, STEP = 24, H = rows.length * STEP + 26, LO = .7, HI = .9;
+  const x = v => L + (v - LO) / (HI - LO) * (R - L), yAt = i => 12 + i * STEP;
+  const wins = rows.filter(r => r.model > r.avg).length;
+  const rest = `The model scored higher in ${wins} of ${rows.length} years. ${matchMedia('(hover: none)').matches ? 'Tap' : 'Point at'} a year for its numbers.`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('aria-label', `Share of hit cells inside the riskiest 5%, by year. ${rest} Use the up and down arrow keys to read each year.`);
+  svg.innerHTML = [.7, .75, .8, .85, .9].map(v => `<text x="${x(v)}" y="${H - 4}" text-anchor="middle">${Math.round(v * 100)}%</text>`).join('')
+    + rows.map((r, i) => `<g class="row" style="--i:${i};--from:${x(LO) - x(r.model)}px"><rect x="0" y="${yAt(i) - STEP / 2}" width="${W}" height="${STEP}" fill="transparent"/><text x="0" y="${yAt(i) + 4}">${r.y}</text><line class="stem" x1="${x(r.model)}" x2="${x(r.avg)}" y1="${yAt(i)}" y2="${yAt(i)}"/><circle class="avg" cx="${x(r.avg)}" cy="${yAt(i)}" r="5"/><circle class="mod" cx="${x(r.model)}" cy="${yAt(i)}" r="5"/></g>`).join('');
+  const groups = [...svg.querySelectorAll('.row')];
+  let cur = -1;
+  const show = i => {
+    cur = i; svg.classList.toggle('on', i >= 0);
+    groups.forEach((g, k) => g.classList.toggle('cur', k === i));
+    $('read').innerHTML = i < 0 ? rest : `<b>${rows[i].y}</b>: model ${pct(rows[i].model)}, past average ${pct(rows[i].avg)}, of ${rows[i].hit} cells hit.`;
+  };
+  groups.forEach((g, i) => { g.onpointerenter = g.onpointerdown = () => show(i); });
+  svg.onpointerleave = e => { if (e.pointerType === 'mouse') show(-1); };
+  svg.onblur = () => show(-1);
+  svg.onkeydown = e => { const d = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(rows.length - 1, cur + d))); } };
+  show(-1);
+  svg.classList.add('wait');
+  new IntersectionObserver((seen, o) => { if (seen.some(s => s.isIntersecting)) { svg.classList.remove('wait'); o.disconnect(); } }, {threshold: .4}).observe(svg);
+}
+
 function start([data, land]) {
   const years = Object.keys(data.years), W = 4096, H = 2048, C = W / 180;
   const complete = y => +y <= data.lastFull;
   $('lead').innerHTML = `The colours show each year's risk, worked out only from earthquakes in earlier years. From 2018 to ${data.lastFull}, the riskiest 5% of cells held <b>${pct(data.test.model)}</b> of the cells that were hit.`;
-  $('finding').innerHTML = `Ranking cells by their past average alone gets <b>${pct(data.test.average)}</b>, so the machine learning model adds nothing to this score.`;
+  $('finding').innerHTML = `No. The model scores <b>${pct(data.test.model)}</b> over all eight years. Ranking cells by their past average alone scores <b>${pct(data.test.average)}</b>.`;
   const [uy, um, ud] = data.updated.split('-').map(Number);
   const suffix = ud > 10 && ud < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][ud % 10] || 'th';
   const updated = `the ${ud}${suffix} of ${new Date(uy, um - 1, ud).toLocaleDateString('en-GB', {month: 'long'})} ${uy}`;
   $('updated').textContent = updated;
-  $('rows').innerHTML = years.filter(complete).map(y => { const d = data.years[y]; return `<tr><td>${y}</td><td>${d.hit}</td><td>${d.caught}</td><td>${pct(d.caught / d.hit)}</td></tr>`; }).join('');
+  $('rows').innerHTML = years.filter(complete).map(y => { const d = data.years[y]; return `<tr><td>${y}</td><td>${d.hit}</td><td>${pct(d.caught / d.hit)}</td><td>${pct(d.average)}</td></tr>`; }).join('');
+  scoreChart(years.filter(complete).map(y => ({y, model: data.years[y].caught / data.years[y].hit, avg: data.years[y].average, hit: data.years[y].hit})));
 
   const paths = land.features.flatMap(f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates);
   const textures = {};

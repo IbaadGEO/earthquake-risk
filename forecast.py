@@ -116,6 +116,7 @@ def main():
             "top": np.flatnonzero(top).tolist(),
             "hit": int(y(t).sum()) if t <= last else 0,
             "caught": int((y(t) & top).sum()) if t <= last else 0,
+            "average": round(float(top_share(scores[t]["past average"], y(t))), 4) if t in TEST else None,
             "quakes": [[round(a, 2), round(b, 2), m, int(d), str(pl), int(top[i]), int(i)] for a, b, m, d, pl, i in
                        zip(e.latitude, e.longitude, e.mag, e.time.dt.day_of_year, e.place.fillna("Unnamed location"), c)]}
     with open("docs/data.json", "w", encoding="utf-8") as f:
