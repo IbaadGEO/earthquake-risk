@@ -50,7 +50,7 @@ Earthquakes: [USGS catalogue](https://earthquake.usgs.gov/fdsnws/event/1/). Land
 
 ## Notices
 
-A learning project, not for safety or planning decisions.
+
 
 ## Licence
 
