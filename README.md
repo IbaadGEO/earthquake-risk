@@ -11,9 +11,11 @@ The counts on the right say how many of the cells hit that year were inside the 
 
 ## Turn the globe
 
-<a href="https://ibaadgeo.github.io/earthquake-risk/"><img src="docs/globe.png" width="100%" alt="Globe centred on the western Pacific with the 2025 risk forecast in amber. White dots mark 2025 earthquakes inside the riskiest 5% of cells and blue dots those outside; 202 of the 257 cells hit were inside."></a>
+<a href="https://ibaadgeo.github.io/earthquake-risk/"><img src="docs/globe.webp" width="100%" alt="Animation: a dark globe makes one turn while the years 2018 to 2026 play through. Risk glows from blue to orange along the plate boundaries. Earthquakes appear as white spikes inside the riskiest 5% of cells and pink spikes outside it, and a running total counts the cells hit."></a>
 
-This is 2025, with 202 of the 257 cells hit inside the riskiest 5%. [Open the live globe](https://ibaadgeo.github.io/earthquake-risk/) to see the other years and the current forecast.
+The risk map changes every January, using only the earthquakes before that year. White spikes landed inside the riskiest 5% of cells and pink ones outside it. 2026 plays too, but it isn't in the scores here because the year hasn't finished. [Open the live globe](https://ibaadgeo.github.io/earthquake-risk/) to pick a year, stop it on a date or see the 2027 forecast.
+
+The colour is blended between cells to make the map easier to read. Point at the globe for a cell's own figure.
 
 ## All eight years together
 
@@ -44,6 +46,7 @@ pip install -r requirements.txt
 python download.py          # only needed to update the data
 python forecast.py
 python readme_figure.py     # the drum record above
+python globe_tour.py        # the moving globe above; also needs playwright, pillow and Chrome
 python test_forecast.py     # no feature uses the forecast year
 python -m http.server 8790 -d docs
 ```
