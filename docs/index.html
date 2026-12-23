@@ -133,7 +133,7 @@ function start([data, land]) {
   const years = Object.keys(data.years), W = 4096, H = 2048, C = W / 180;
   const complete = y => +y <= data.lastFull;
   $('lead').innerHTML = `The colours show each year's risk, worked out only from earthquakes in earlier years. From 2018 to ${data.lastFull}, the riskiest 5% of cells held <b>${pct(data.test.model)}</b> of the cells that were hit.`;
-  $('finding').innerHTML = `No. The model scores <b>${pct(data.test.model)}</b> over all eight years. Ranking cells by their past average alone scores <b>${pct(data.test.average)}</b>.`;
+  $('finding').innerHTML = `No. The model scores <b>${pct(data.test.model)}</b> from 2018 to ${data.lastFull}. Ranking cells by their past average alone scores <b>${pct(data.test.average)}</b>.`;
   const [uy, um, ud] = data.updated.split('-').map(Number);
   const suffix = ud > 10 && ud < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][ud % 10] || 'th';
   const updated = `the ${ud}${suffix} of ${new Date(uy, um - 1, ud).toLocaleDateString('en-GB', {month: 'long'})} ${uy}`;

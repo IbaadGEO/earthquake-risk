@@ -1,7 +1,9 @@
 """Self-check: python test_forecast.py"""
+from datetime import date
+
 import numpy as np
 
-from forecast import FIRST, area, cell_of, features, smooth, top_share
+from forecast import FIRST, area, cell_of, features, smooth, span, top_share
 
 # Map edges land in real cells, and both sides of the date line agree.
 assert cell_of(90, 0) < 16200 and cell_of(-90, -180) == 0
@@ -26,4 +28,7 @@ assert np.isclose(s[cell_of(0, -179)], s[cell_of(0, 177)])
 hit = rng.random(1000) < 0.1
 assert np.isclose(top_share(np.zeros(1000), hit), 0.05)
 assert top_share(hit.astype(float), hit, hit.mean()) == 1
+# In December next year is forecast; in January last year joins the test and nothing further ahead is added.
+assert span(date(2026, 12, 21)) == (range(2018, 2026), 2027)
+assert span(date(2027, 1, 2)) == (range(2018, 2027), 2027)
 print("ok")
