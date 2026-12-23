@@ -73,26 +73,26 @@ h2 { font-size:17px; line-height:1.3; margin:26px 0 6px; }
 </head>
 <body>
 <aside>
-  <h1>Where is a big earthquake likely each year?</h1>
+  <h1>Yearly risk of an M5.5+ earthquake</h1>
   <p id="lead"></p>
   <div id="years" role="group" aria-label="Forecast year"></div>
   <div id="stat" aria-live="off"></div>
-  <canvas id="record" role="img" aria-label="Every earthquake so far, in date order. Taller lines are larger magnitudes."></canvas>
+  <canvas id="record" role="img" aria-label="M5.5+ earthquakes by date. Line height increases with magnitude."></canvas>
   <div class="play"><button id="play">Pause</button><input id="day" type="range" min="0" value="0" aria-label="Date"><span id="date"></span></div>
   <div class="key">
     <i class="box"></i><span>Riskiest 5% of cells</span>
     <i class="spike quakes" style="background:#fff"></i><span class="quakes">Earthquake inside the riskiest 5%</span>
     <i class="spike quakes" style="background:var(--miss)"></i><span class="quakes">Earthquake outside it</span>
   </div>
-  <p class="small quakes">The outline is rounded, so a few spikes at its edge look on the wrong side. Taller lines are larger magnitudes. The globe shows the last 12 months and names the latest M7.5+ in view.</p>
-  <h2>Does the model beat a simple average?</h2>
+  <p class="small quakes">Line and spike height increase with magnitude. The globe shows the last 12 months and labels the latest M7.5+ in view. The outline is smoothed, so spikes near its edge can appear on the wrong side.</p>
+  <h2>Model and past average</h2>
   <p id="finding"></p>
   <div class="key two"><i style="background:var(--time)"></i><span>Model</span><i class="o"></i><span>Past average</span></div>
-  <p class="small" style="margin:0 0 6px">Share of hit cells that were in the riskiest 5%</p>
+  <p class="small" style="margin:0 0 6px">Hit cells inside the riskiest 5%</p>
   <svg id="scores" tabindex="0" role="img"></svg>
   <p id="read"></p>
   <details><summary>Scores as a table</summary><table><thead><tr><th>Year</th><th>Cells hit</th><th>Model</th><th>Past average</th></tr></thead><tbody id="rows"></tbody></table></details>
-  <p class="small" style="margin-top:16px">Earthquakes: USGS catalogue, to <span id="updated"></span>. Land: Natural Earth. Risk is worked out in 2° × 2° cells and the colour is blended between them.</p>
+  <p class="small" style="margin-top:16px">Earthquakes: USGS catalogue, to <span id="updated"></span>. Land: Natural Earth. Risk is calculated in 2° × 2° cells and interpolated for display.</p>
 </aside>
 <main id="stage" aria-label="Globe showing forecast risk and earthquakes"><div id="globe"></div><svg id="hud" aria-hidden="true"></svg><div class="call" id="call0"></div><div class="call" id="call1"></div>
   <div id="scale"><p>Chance of an M5.5+ in the cell that year</p><div style="position:relative"><div id="ramp"></div><div id="ticks"></div></div></div><div id="tip"></div></main>
@@ -120,7 +120,7 @@ function scoreChart(rows) {
   const svg = $('scores'), W = 312, L = 48, R = 296, STEP = 24, H = rows.length * STEP + 26, LO = .7, HI = .9;
   const x = v => L + (v - LO) / (HI - LO) * (R - L), yAt = i => 12 + i * STEP;
   const wins = rows.filter(r => r.model > r.avg).length;
-  const rest = `The model scored higher in ${wins} of ${rows.length} years. ${matchMedia('(hover: none)').matches ? 'Tap' : 'Point at'} a year for its numbers.`;
+  const rest = `The model scored higher in ${wins} of ${rows.length} years. ${matchMedia('(hover: none)').matches ? 'Tap' : 'Point at'} a year for its scores.`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('aria-label', `Share of hit cells inside the riskiest 5%, by year. ${rest} Use the up and down arrow keys to read each year.`);
   svg.innerHTML = [.7, .75, .8, .85, .9].map(v => `<text x="${x(v)}" y="${H - 4}" text-anchor="middle">${Math.round(v * 100)}%</text>`).join('')
@@ -144,8 +144,8 @@ function scoreChart(rows) {
 function start([data, land]) {
   const years = Object.keys(data.years), W = 4096, H = 2048;
   const complete = y => +y <= data.lastFull;
-  $('lead').innerHTML = `The colours show each year's risk, worked out only from earthquakes in earlier years. From 2018 to ${data.lastFull}, the riskiest 5% of cells held <b>${pct(data.test.model)}</b> of the cells that were hit.`;
-  $('finding').innerHTML = `No. The model scores <b>${pct(data.test.model)}</b> from 2018 to ${data.lastFull}. Ranking cells by their past average alone scores <b>${pct(data.test.average)}</b>.`;
+  $('lead').innerHTML = `Gradient boosting forecast on a 2° grid, using earthquakes from earlier years only. From 2018 to ${data.lastFull}, the riskiest 5% of cells contained <b>${pct(data.test.model)}</b> of the cells hit.`;
+  $('finding').innerHTML = `The model scored <b>${pct(data.test.model)}</b> from 2018 to ${data.lastFull}. Ranking cells by their average count since 1990 scored <b>${pct(data.test.average)}</b>.`;
   const [uy, um, ud] = data.updated.split('-').map(Number);
   const suffix = ud > 10 && ud < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][ud % 10] || 'th';
   const updated = `the ${ud}${suffix} of ${new Date(uy, um - 1, ud).toLocaleDateString('en-GB', {month: 'long'})} ${uy}`;
@@ -315,7 +315,7 @@ function start([data, land]) {
     for (const b of $('years').children) b.setAttribute('aria-pressed', b.textContent === y);
     if (!any) {
       globe.pointsData([]).ringsData([]);
-      $('stat').innerHTML = `<h2>${y}</h2><p>Forecast only. It uses earthquakes up to ${updated}, so the last days of ${y - 1} are missing.</p>`;
+      $('stat').innerHTML = `<h2>${y}</h2><p>Forecast from earthquakes up to ${updated}. The last days of ${y - 1} are not included.</p>`;
     }
   }
   function go(to) {

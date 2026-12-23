@@ -1,4 +1,4 @@
-"""Draw the README's drum record: every M5.5+ earthquake in the test years, one line per year, with that year's scores."""
+"""Draw the README's yearly results: M5.5+ earthquakes in the test years, one line per year, with each year's scores."""
 import csv
 from datetime import datetime
 from pathlib import Path
@@ -29,7 +29,7 @@ def draw(quakes, scores, c):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" '
            f'font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="17">',
            f'<rect width="{W}" height="{height}" rx="6" fill="{c["bg"]}"/>',
-           f'<g fill="{c["soft"]}"><text x="{X0}" y="36">Every M5.5+ earthquake, one line per year</text>'
+           f'<g fill="{c["soft"]}"><text x="{X0}" y="36">M5.5+ earthquakes by date</text>'
            f'<text x="980" y="36" text-anchor="end">model</text><text x="1150" y="36" text-anchor="end">past average</text>']
     step = (X1 - X0) / 12
     for m, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()):
@@ -50,7 +50,7 @@ def draw(quakes, scores, c):
             out.append(f'<text x="{x}" y="{y + 6}" text-anchor="end" fill="{c["ink"] if ahead else c["soft"]}">{value} of {hit}</text>')
     y = height - 18
     out.append(f'<g fill="{c["soft"]}" font-size="14"><path d="M{X0} {y - 14}v18" stroke="{c["big"]}" stroke-width="3"/>'
-               f'<text x="{X0 + 10}" y="{y}">M7.5 or larger. Line height follows magnitude.</text>'
+               f'<text x="{X0 + 10}" y="{y}">M7.5 or larger. Line height increases with magnitude.</text>'
                f'<text x="1150" y="{y}" text-anchor="end">hit cells inside the riskiest 5%</text></g></svg>')
     return "".join(out)
 
