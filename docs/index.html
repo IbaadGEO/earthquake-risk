@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earthquake risk forecast</title>
+<style>
+:root { color-scheme:dark; --bg:#0b1017; --panel:#111923; --line:#263241; --ink:#edf1f5; --soft:#a9b5c2; --heat:#ff9d2e; --miss:#4cc3ff; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+body { display:grid; grid-template-columns:360px 1fr; }
+aside { padding:28px 24px; overflow-y:auto; height:100vh; background:var(--panel); border-right:1px solid var(--line); }
+h1 { font-size:25px; line-height:1.2; margin:0 0 10px; text-wrap:balance; }
+p { margin:0 0 14px; color:var(--soft); }
+b { color:var(--ink); font-weight:600; }
+#stage { position:relative; height:100vh; overflow:hidden; cursor:grab; }
+#years { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:20px 0 10px; }
+button { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:6px; min-height:36px; cursor:pointer; }
+button:hover { border-color:var(--soft); }
+button[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
+:focus-visible { outline:2px solid var(--miss); outline-offset:2px; }
+.play { display:flex; gap:10px; align-items:center; }
+.play button { width:74px; flex:none; }
+input[type=range] { width:100%; accent-color:var(--heat); }
+#date { width:60px; flex:none; text-align:right; color:var(--soft); font-variant-numeric:tabular-nums; }
+#stat { margin:18px 0; padding:16px 0; border-block:1px solid var(--line); min-height:112px; }
+#stat strong { display:block; font-size:32px; line-height:1.15; }
+#stat span { color:var(--soft); }
+.ramp { height:12px; border-radius:3px; margin-bottom:4px; }
+.ticks { position:relative; height:20px; font-size:12px; color:var(--soft); }
+.ticks span { position:absolute; transform:translateX(-50%); }
+.ticks span:first-child { transform:none; } .ticks span:last-child { transform:translateX(-100%); }
+.key { display:grid; grid-template-columns:18px 1fr; gap:6px 8px; align-items:center; margin:12px 0 20px; font-size:14px; color:var(--soft); }
+.key i { width:12px; height:12px; border-radius:50%; justify-self:center; }
+.key i.box { border-radius:2px; border:2px solid var(--ink); }
+table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+th, td { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); } th:first-child, td:first-child { text-align:left; }
+th { color:var(--soft); font-weight:500; }
+summary { cursor:pointer; padding:6px 0; }
+#tip { position:absolute; pointer-events:none; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font-size:13px; max-width:240px; display:none; z-index:2; }
+.small { font-size:13px; }
+@media (max-width:800px) {
+  body { display:flex; flex-direction:column; height:auto; } #stage { order:-1; flex:none; } aside { height:auto; border:0; padding:22px 18px; } #stage { height:56vh; }
+}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Where is a big earthquake likely each year?</h1>
+  <p id="lead"></p>
+  <div id="years" role="group" aria-label="Forecast year"></div>
+  <div class="play"><button id="play">Pause</button><input id="day" type="range" min="1" max="366" value="1" aria-label="Day of the year"><span id="date"></span></div>
+  <div id="stat" aria-live="off"></div>
+  <div class="ramp" id="ramp"></div>
+  <div class="ticks" id="ticks"></div>
+  <p class="small">Chance of at least one magnitude 5.5+ in the cell that year</p>
+  <div class="key">
+    <i class="box"></i><span>Riskiest 5% of cells</span>
+    <i style="background:#fff"></i><span>Earthquake inside the riskiest 5%</span>
+    <i style="background:var(--miss)"></i><span>Earthquake outside it</span>
+  </div>
+  <p id="finding"></p>
+  <details><summary>Scores by year</summary><table><thead><tr><th>Year</th><th>Cells hit</th><th>In riskiest 5%</th><th>Share</th></tr></thead><tbody id="rows"></tbody></table></details>
+  <p class="small" style="margin-top:16px">Earthquakes: USGS catalogue, to <span id="updated"></span>. Land: Natural Earth. Cells are 2° × 2°.</p>
+</aside>
+<main id="stage" aria-label="Globe showing forecast risk and earthquakes"><div id="globe"></div><div id="tip"></div></main>
+<script src="globe.gl.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const pct = v => (v * 100).toFixed(1) + '%';
+const SECONDS_PER_YEAR = 16;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// One hue, dark to light. Square root spacing, because most cells sit near zero.
+const STOPS = [[16,24,35],[92,45,22],[176,82,20],[255,157,46],[255,226,160]];
+const heat = p => {
+  const x = Math.sqrt(p) * (STOPS.length - 1), i = Math.min(Math.floor(x), STOPS.length - 2);
+  return `rgb(${STOPS[i].map((a, k) => Math.round(a + (STOPS[i + 1][k] - a) * (x - i)))})`;
+};
+$('ramp').style.background = `linear-gradient(90deg,${Array.from({length: 21}, (_, i) => heat((i / 20) ** 2))})`;
+$('ticks').innerHTML = [0, .05, .25, .5, 1].map(p => `<span style="left:${Math.sqrt(p) * 100}%">${p * 100}%</span>`).join('');
+
+Promise.all(['data.json', 'land.json'].map(u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); })))
+  .then(start).catch(e => { $('lead').textContent = `Could not load the data (${e.message}). Open this page through a local web server.`; });
+
+function start([data, land]) {
+  const years = Object.keys(data.years), W = 4096, H = 2048, C = W / 180;
+  const complete = y => +y <= data.lastFull;
+  $('lead').innerHTML = `The colours show each year's risk, worked out only from earthquakes in earlier years. From 2018 to ${data.lastFull}, the riskiest 5% of cells held <b>${pct(data.test.model)}</b> of the cells that were hit.`;
+  $('finding').innerHTML = `Ranking cells by their past average alone gets <b>${pct(data.test.average)}</b>, so the machine learning model adds nothing to this score.`;
+  const [uy, um, ud] = data.updated.split('-').map(Number);
+  const suffix = ud > 10 && ud < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][ud % 10] || 'th';
+  const updated = `the ${ud}${suffix} of ${new Date(uy, um - 1, ud).toLocaleDateString('en-GB', {month: 'long'})} ${uy}`;
+  $('updated').textContent = updated;
+  $('rows').innerHTML = years.filter(complete).map(y => { const d = data.years[y]; return `<tr><td>${y}</td><td>${d.hit}</td><td>${d.caught}</td><td>${pct(d.caught / d.hit)}</td></tr>`; }).join('');
+
+  const paths = land.features.flatMap(f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates);
+  const textures = {};
+  function texture(y) {
+    if (textures[y]) return textures[y];
+    const c = Object.assign(document.createElement('canvas'), {width: W, height: H}), g = c.getContext('2d');
+    const {risk, top} = data.years[y], inTop = new Set(top);
+    const trace = () => { g.beginPath(); for (const poly of paths) for (const ring of poly) ring.forEach(([lo, la], i) => g[i ? 'lineTo' : 'moveTo']((lo + 180) / 360 * W, (90 - la) / 180 * H)); };
+    g.fillStyle = '#101823'; g.fillRect(0, 0, W, H);
+    trace(); g.fillStyle = '#2a3645'; g.fill('evenodd');
+    risk.forEach((r, i) => {
+      if (r < 10) return;                       // under 1%: leave the plain map showing
+      g.fillStyle = heat(r / 1000); g.fillRect((i % 180) * C, (89 - Math.floor(i / 180)) * C, C + .5, C + .5);
+    });
+    trace(); g.strokeStyle = 'rgba(200,214,228,.75)'; g.lineWidth = 2.5; g.stroke();
+    g.fillStyle = 'rgba(237,241,245,.6)';
+    for (const i of top) {                      // outline the riskiest 5%
+      const col = i % 180, row = Math.floor(i / 180), x = col * C, yy = (89 - row) * C, t = 3;
+      if (!inTop.has(row * 180 + (col + 179) % 180)) g.fillRect(x, yy, t, C);
+      if (!inTop.has(row * 180 + (col + 1) % 180)) g.fillRect(x + C - t, yy, t, C);
+      if (!inTop.has(i + 180)) g.fillRect(x, yy, C, t);
+      if (!inTop.has(i - 180)) g.fillRect(x, yy + C - t, C, t);
+    }
+    return textures[y] = c.toDataURL();
+  }
+
+  const stage = $('stage'), tip = $('tip');
+  const size = q => .5 * 1.6 ** (q[2] - 5.5);
+  const name = q => { const s = document.createElement('span'); s.textContent = q[4]; return s.innerHTML; };
+  const colour = q => q[5] ? '#ffffff' : '#4cc3ff';
+  const globe = new Globe($('globe'), {animateIn: false})
+    .backgroundColor('#0b1017').atmosphereColor('#7f9bb8').atmosphereAltitude(.12)
+    .pointLat(q => q[0]).pointLng(q => q[1]).pointColor(colour).pointRadius(size).pointAltitude(q => .006 + .002 * (q[2] - 5.5)).pointResolution(16).pointsTransitionDuration(0)
+    .pointLabel(q => `<div style="background:#111923;border:1px solid #263241;border-radius:6px;padding:7px 10px;font:13px system-ui"><b>M${q[2].toFixed(1)}</b> ${name(q)}<br>${q[5] ? 'Inside' : 'Outside'} the riskiest 5%</div>`)
+    .onPointHover(q => { overPoint = !!q; if (q) tip.style.display = 'none'; })
+    .ringLat(q => q[0]).ringLng(q => q[1]).ringColor(q => t => q[5] ? `rgba(255,255,255,${1 - t})` : `rgba(76,195,255,${1 - t})`)
+    .ringMaxRadius(q => 2 + 2.2 * (q[2] - 5.5)).ringPropagationSpeed(4).ringRepeatPeriod(0);
+  let overPoint = false;
+  globe.lights().forEach(l => { l.color.set('#fff'); l.intensity = l.isAmbientLight ? Math.PI : 0; });   // flat light, so colour always means risk
+  globe.pointOfView({lat: 8, lng: 135, altitude: 2.1});
+  Object.assign(globe.controls(), {autoRotateSpeed: .7});
+  new ResizeObserver(() => globe.width(stage.clientWidth).height(stage.clientHeight)).observe(stage);
+
+  stage.addEventListener('pointermove', e => {
+    const box = stage.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, at = globe.toGlobeCoords(x, y);
+    if (!at || overPoint || e.buttons) { tip.style.display = 'none'; return; }
+    const i = Math.min(89, Math.floor((at.lat + 90) / 2)) * 180 + Math.floor((at.lng + 180) / 2) % 180, p = data.years[year].risk[i] / 10;
+    tip.innerHTML = `<b>${p < 1 ? 'Under 1' : Math.round(p)}%</b> chance in ${year}`;
+    tip.style.display = 'block'; tip.style.left = Math.min(x + 14, box.width - 170) + 'px'; tip.style.top = y + 14 + 'px';
+  });
+  let hovering = false;                         // hold still under the pointer, so dots can be read
+  const spin = () => { globe.controls().autoRotate = playing && !hovering && !still; };
+  stage.addEventListener('pointerenter', () => { hovering = true; spin(); });
+  stage.addEventListener('pointerleave', () => { hovering = false; tip.style.display = 'none'; spin(); });
+
+  let year, day = 1, shown = -1, playing = !still, before = 0;
+  const lastDay = y => { const q = data.years[y].quakes; return complete(y) ? (y % 4 ? 365 : 366) : q.length ? q.at(-1)[3] : 1; };
+  function draw() {
+    const d = data.years[year], n = d.quakes.filter(q => q[3] <= day).length;
+    $('day').value = day;
+    $('date').textContent = d.quakes.length ? new Date(Date.UTC(year, 0, Math.floor(day))).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}) : '';
+    if (n === shown && day < lastDay(year)) return;
+    const fresh = shown >= 0 && n > shown && playing && !still ? d.quakes.slice(shown, n) : [];
+    shown = n;
+    const now = d.quakes.slice(0, n);
+    globe.pointsData(now);
+    if (fresh.length) globe.ringsData([...globe.ringsData().slice(-25), ...fresh]); else globe.ringsData([]);
+    const cells = new Map(now.map(q => [q[6], q[5]]));
+    const inside = [...cells.values()].filter(Boolean).length;
+    $('stat').innerHTML = !d.quakes.length ? `<strong>${year}</strong><span>Forecast only. It uses earthquakes up to ${updated}, so the last days of ${year - 1} are missing.</span>`
+      : `<strong>${inside} of ${cells.size}</strong><span>cells hit${complete(year) && day >= lastDay(year) ? '' : ' so far'} were in the riskiest 5%. ${n} earthquakes${complete(year) ? '' : `, year still running`}.</span>`;
+  }
+  function pick(y) {
+    year = y; day = 1; shown = -1;
+    globe.ringsData([]).globeImageUrl(texture(y));
+    const any = data.years[y].quakes.length > 0;
+    $('day').max = lastDay(y); document.querySelector('.play').style.display = any ? '' : 'none';
+    for (const b of $('years').children) b.setAttribute('aria-pressed', b.textContent === y);
+    if (still) day = lastDay(y);
+    draw();
+  }
+  const setPlaying = p => { playing = p; $('play').textContent = p ? 'Pause' : 'Play'; spin(); };
+  $('years').append(...years.map(y => { const b = document.createElement('button'); b.textContent = y; b.onclick = () => { pick(y); setPlaying(!still); }; return b; }));
+  $('play').onclick = () => { if (!playing && day >= lastDay(year)) { day = 1; shown = -1; } setPlaying(!playing); draw(); };
+  $('day').oninput = e => { setPlaying(false); day = +e.target.value; draw(); };
+  setPlaying(playing);
+  pick(String(data.lastFull));
+  requestAnimationFrame(function tick(t) {
+    const dt = Math.min(t - before, 100) / 1000; before = t;
+    if (playing && data.years[year].quakes.length) {
+      day = Math.min(day + dt * 365 / SECONDS_PER_YEAR, lastDay(year));
+      draw();
+      if (day >= lastDay(year)) setPlaying(false);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+</script>
+</body>
+</html>

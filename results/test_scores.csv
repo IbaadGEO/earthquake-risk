@@ -1,0 +1,4 @@
+,roc_auc,pr_auc,top5
+model,0.9718,0.4859,0.7952
+past average,0.9461,0.4788,0.7984
+"past average, smoothed 250 km",0.9549,0.3519,0.6566
